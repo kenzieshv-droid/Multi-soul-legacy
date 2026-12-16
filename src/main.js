@@ -11,6 +11,7 @@ let destroyEmberPreview = null;
 let waveTimer = null;
 let attackTimer = null;
 let attackIndex = 0;
+let waveRewardBusy = false;
 let gameState = { wave: 1, best: 1, paused: false, auto: true, speed: 1, profile: null, progress: null, characters: [] };
 
 const esc = value => String(value ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -125,12 +126,63 @@ async function loadGameData(nickname){
     document.querySelector('#nicknameValue').textContent=profile.nickname||nickname;
     document.querySelector('#playerIdValue').textContent=profile.player_id||'—';document.querySelector('#rankValue').textContent=progress.player_rank||'Novice';document.querySelector('#chapterValue').textContent=num(progress.chapter);
     document.querySelector('#statsDetails').innerHTML=`<p>LEVEL ${num(progress.level)}</p><p>EXPERIENCE ${num(progress.exp)} EXP</p><p>CREATED ${date(profile.created_at)}</p><p>STAMINA ${num(progress.stamina)} / ${num(progress.max_stamina)}</p>`;
-    document.querySelector('#teamLine').innerHTML=gameState.characters.slice(0,4).map((c,i)=>`<div class="battle-unit hero-unit unit-${i} formation-slot-${i}" data-slot="${i}">${avatarMarkup(c,i)}<span class="unit-name">${esc(characterName(c))}</span><div class="unit-health"><i></i></div><small>LV ${num(c.level)}</small></div>`).join('')||'<div class="empty-party">SUMMON HEROES TO BUILD YOUR TEAM</div>'; mountEmberIdleSprites(document.querySelector('#teamLine'));
+    document.querySelector('#teamLine').innerHTML=gameState.characters.slice(0,4).map((c,i)=>`<div class="battle-unit hero-unit unit-${i} formation-slot-${i} ${isEmberLyn(c)?'triple-swordsman-unit':''}" data-slot="${i}">${avatarMarkup(c,i)}<span class="unit-name">${esc(characterName(c))}</span><div class="unit-health"><i></i></div><small>LV ${num(c.level)}</small></div>`).join('')||'<div class="empty-party">SUMMON HEROES TO BUILD YOUR TEAM</div>'; mountEmberIdleSprites(document.querySelector('#teamLine'));
     if(!profile.starter_claimed_at)toast('Welcome! Open SUMMON to claim your starter team.');
   }catch(error){console.error(error);const arena=document.querySelector('#arena');if(arena)arena.innerHTML=`<div class="load-error"><b>WORLD LINK ERROR</b><p>${esc(error.message)}</p><button class="pixel-btn gold" id="retryLoad">RETRY</button></div>`;document.querySelector('#retryLoad')?.addEventListener('click',()=>loadGameData(nickname));}
 }
 function updateHUD(){const p=gameState.progress||{};document.querySelector('#levelValue').textContent=num(p.level||1);document.querySelector('#xpText').textContent=`${num(p.exp)} EXP`;document.querySelector('#xpBar').style.width=`${Math.min(100,Number(p.exp||0)%100)}%`;document.querySelector('#goldValue').textContent=num(p.gold);document.querySelector('#gemValue').textContent=num(p.gems);document.querySelector('#waveValue').textContent=num(gameState.wave);document.querySelector('#waveBest').textContent=`BEST ${num(gameState.best)} · INFINITE FRONTIER`;}
-function startBattleLoop(){if(waveTimer)clearInterval(waveTimer);if(attackTimer)clearInterval(attackTimer);let progress=0;attackIndex=0;attackTimer=setInterval(()=>{if(gameState.paused||!gameState.auto)return;const units=[...document.querySelectorAll('#teamLine .battle-unit')];if(!units.length)return;units.forEach(u=>u.classList.remove('attacking'));const actor=units[attackIndex%units.length];attackIndex++;actor.classList.remove('attacking');void actor.offsetWidth;actor.classList.add('attacking');const status=document.querySelector('#battleStatus');if(status)status.textContent=`${actor.querySelector('.unit-name')?.textContent||'HERO'} · ATTACK!`;setTimeout(()=>actor.classList.remove('attacking'),850);},1150);waveTimer=setInterval(()=>{if(gameState.paused||!gameState.auto)return;progress+=gameState.speed*2.4;if(progress>=100){progress=0;gameState.wave++;gameState.best=Math.max(gameState.best,gameState.wave);updateHUD();const title=document.querySelector('#arenaTitle');if(title)title.textContent=gameState.wave%5===0?'⚠ ELITE BOSS WAVE':'INFINITE WAVE';const sub=document.querySelector('#arenaSubtitle');if(sub)sub.textContent=`Wave ${gameState.wave} · New enemies approach!`;const status=document.querySelector('#battleStatus');if(status)status.textContent=gameState.wave%5===0?'ELITE ENEMY DEFEATED!':'WAVE CLEARED · NEXT WAVE';const enemies=document.querySelector('#enemyLine');if(enemies){const symbols=['☠','♜','✹','♟','◈'];const enemyNames=['SHADOW WRAITH','ONYX KNIGHT','VOID BEAST'];enemies.innerHTML=Array.from({length:3},(_,i)=>`<div class="enemy-unit enemy-${i} enemy-enter"><span>${symbols[(gameState.wave+i)%symbols.length]}</span><b>${enemyNames[(gameState.wave+i)%enemyNames.length]}</b><small>${gameState.wave%5===0?'ELITE BOSS':'WAVE '+gameState.wave}</small></div>`).join('');}document.querySelector('#battleFlash')?.classList.add('flash');setTimeout(()=>document.querySelector('#battleFlash')?.classList.remove('flash'),400);}const bar=document.querySelector('#waveProgress');if(bar)bar.textContent=`${Math.floor(progress)} / 100`;},160);}
+function playSlashSound(isSpecial=false){
+  try{
+    const Ctx=window.AudioContext||window.webkitAudioContext;if(!Ctx)return;
+    const ctx=playSlashSound.ctx||(playSlashSound.ctx=new Ctx());if(ctx.state==='suspended')ctx.resume();
+    const now=ctx.currentTime,osc=ctx.createOscillator(),gain=ctx.createGain();
+    osc.type=isSpecial?'sawtooth':'triangle';osc.frequency.setValueAtTime(isSpecial?920:680,now);osc.frequency.exponentialRampToValueAtTime(130,now+.16);
+    gain.gain.setValueAtTime(.0001,now);gain.gain.exponentialRampToValueAtTime(isSpecial?.13:.075,now+.012);gain.gain.exponentialRampToValueAtTime(.0001,now+.19);
+    osc.connect(gain);gain.connect(ctx.destination);osc.start(now);osc.stop(now+.2);
+  }catch(e){/* Audio may be blocked until the player interacts. */}
+}
+function showSlashEffect(actor){
+  const arena=document.querySelector('#arena');if(!arena||!actor)return;
+  const special=actor.classList.contains('triple-swordsman-unit');
+  const effect=document.createElement('div');effect.className=`slash-particle${special?' slash-purple':''}`;effect.setAttribute('aria-hidden','true');
+  const a=actor.getBoundingClientRect(),b=arena.getBoundingClientRect();effect.style.left=`${a.left-b.left+a.width*.72}px`;effect.style.top=`${a.top-b.top+a.height*.28}px`;arena.append(effect);setTimeout(()=>effect.remove(),520);
+  const enemies=[...document.querySelectorAll('#enemyLine .enemy-unit')];const target=enemies[attackIndex%Math.max(1,enemies.length)];if(target){target.classList.remove('damage-hit');void target.offsetWidth;target.classList.add('damage-hit');setTimeout(()=>target.classList.remove('damage-hit'),360);}
+  playSlashSound(special);
+}
+async function awardWaveExp(){
+  if(waveRewardBusy)return;waveRewardBusy=true;
+  try{
+    const {data:userData,error:userError}=await supabase.auth.getUser();if(userError)throw userError;const userId=userData?.user?.id;if(!userId)throw new Error('Akun tidak ditemukan.');
+    const current=gameState.progress||{};let exp=Number(current.exp||0)+25,level=Number(current.level||1);while(exp>=100){exp-=100;level++;}
+    const {error}=await supabase.from('player_progress').update({exp,level}).eq('user_id',userId);if(error)throw error;
+    gameState.progress={...current,exp,level};updateHUD();
+    const stats=document.querySelector('#statsDetails');if(stats)stats.innerHTML=`<p>LEVEL ${num(level)}</p><p>EXPERIENCE ${num(exp)} / 100 EXP</p><p>CREATED ${date(gameState.profile?.created_at)}</p><p>STAMINA ${num(current.stamina)} / ${num(current.max_stamina)}</p>`;
+    const status=document.querySelector('#battleStatus');if(status)status.textContent=`WAVE CLEAR · +25 EXP SAVED`;
+  }catch(error){console.error('EXP save failed:',error);const status=document.querySelector('#battleStatus');if(status)status.textContent='WAVE CLEAR · EXP SAVE FAILED';}
+  finally{waveRewardBusy=false;}
+}
+function startBattleLoop(){
+  if(waveTimer)clearInterval(waveTimer);if(attackTimer)clearInterval(attackTimer);let progress=0;attackIndex=0;
+  attackTimer=setInterval(()=>{
+    if(gameState.paused||!gameState.auto)return;
+    const units=[...document.querySelectorAll('#teamLine .battle-unit')];if(!units.length)return;
+    units.forEach(u=>u.classList.remove('attacking'));const actor=units[attackIndex%units.length];attackIndex++;
+    actor.classList.remove('attacking');void actor.offsetWidth;actor.classList.add('attacking');
+    const status=document.querySelector('#battleStatus');if(status)status.textContent=`${actor.querySelector('.unit-name')?.textContent||'HERO'} · ATTACK!`;
+    setTimeout(()=>{showSlashEffect(actor);actor.classList.remove('attacking');},430);
+    setTimeout(()=>actor.classList.remove('attacking'),1100);
+  },1250);
+  waveTimer=setInterval(()=>{
+    if(gameState.paused||!gameState.auto)return;progress+=gameState.speed*2.4;
+    if(progress>=100){progress=0;gameState.wave++;gameState.best=Math.max(gameState.best,gameState.wave);updateHUD();void awardWaveExp();
+      const title=document.querySelector('#arenaTitle');if(title)title.textContent=gameState.wave%5===0?'⚠ ELITE BOSS WAVE':'INFINITE WAVE';
+      const sub=document.querySelector('#arenaSubtitle');if(sub)sub.textContent=`Wave ${gameState.wave} · New enemies approach!`;
+      const enemies=document.querySelector('#enemyLine');if(enemies){const symbols=['☠','♜','✹','♟','◈'];const enemyNames=['SHADOW WRAITH','ONYX KNIGHT','VOID BEAST'];enemies.innerHTML=Array.from({length:3},(_,i)=>`<div class="enemy-unit enemy-${i} enemy-enter"><span>${symbols[(gameState.wave+i)%symbols.length]}</span><b>${enemyNames[(gameState.wave+i)%enemyNames.length]}</b><small>${gameState.wave%5===0?'ELITE BOSS':'WAVE '+gameState.wave}</small></div>`).join('');}
+      document.querySelector('#battleFlash')?.classList.add('flash');setTimeout(()=>document.querySelector('#battleFlash')?.classList.remove('flash'),400);
+    }
+    const bar=document.querySelector('#waveProgress');if(bar)bar.textContent=`${Math.floor(progress)} / 100`;
+  },160);
+}
 
 async function startApp(){showHome();const {data,error}=await supabase.auth.getSession();if(!error&&data.session){const nickname=data.session.user.user_metadata?.nickname||'Traveler';await showGame(nickname);}}
 startApp();
