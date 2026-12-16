@@ -1,834 +1,133 @@
-
 import './style.css';
 import { supabase } from './supabase.js';
 import { mountEmberPreview } from './ember-preview.js';
 
 const app = document.querySelector('#app');
-
-// Mobile portrait guard: browsers may not allow forced orientation,
-// so the game asks the player to rotate the device instead.
-function mountOrientationGuard() {
-  if (document.querySelector('#orientationGuard')) return;
-  const guard = document.createElement('div');
-  guard.id = 'orientationGuard';
-  guard.className = 'orientation-guard';
-  guard.setAttribute('role', 'status');
-  guard.innerHTML = `
-    <div class="orientation-card">
-      <div class="orientation-icon" aria-hidden="true">⤾</div>
-      <p class="orientation-kicker">SOUL LEGACY MULTIVERSE</p>
-      <h2>ROTATE YOUR DEVICE</h2>
-      <p>Put your phone in landscape mode to enter the world.</p>
-      <div class="orientation-hint">LANDSCAPE · 16:9 EXPERIENCE</div>
-    </div>
-  `;
-  document.body.append(guard);
-}
-mountOrientationGuard();
-
+const orientationGuard = document.createElement('div');
+orientationGuard.className = 'orientation-guard';
+orientationGuard.innerHTML = '<div><b>⤾</b><p>ROTATE YOUR DEVICE</p><small>LANDSCAPE MODE REQUIRED</small></div>' ;
+document.body.append(orientationGuard);
 let destroyEmberPreview = null;
+let waveTimer = null;
+let gameState = { wave: 1, best: 1, paused: false, auto: true, speed: 1, profile: null, progress: null, characters: [] };
 
-// ========================================
-// UTILITIES
-// ========================================
-
-function escapeHTML(value) {
-return String(value ?? '').replace(/[&<>"']/g, char => ({
-'&': '&amp;',
-'<': '&lt;',
-'>': '&gt;',
-'"': '&quot;',
-"'": '&#39;'
-})[char]);
-}
-
-function formatNumber(value) {
-return Number(value ?? 0).toLocaleString('id-ID');
-}
-
-function formatDate(value) {
-if (!value) return 'Unknown';
-
-const date = new Date(value);
-
-if (Number.isNaN(date.getTime())) {
-return 'Unknown';
-}
-
-return date.toLocaleDateString('id-ID', {
-day: '2-digit',
-month: 'long',
-year: 'numeric'
-});
-}
-
-function cleanupEmberPreview() {
-if (destroyEmberPreview) {
-destroyEmberPreview();
-destroyEmberPreview = null;
-}
-}
-
-// ========================================
-// HOME PAGE
-// ========================================
+const esc = value => String(value ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const num = value => Number(value ?? 0).toLocaleString('id-ID');
+const date = value => value ? new Date(value).toLocaleDateString('id-ID',{day:'2-digit',month:'short',year:'numeric'}) : '—';
+function cleanup() { if (waveTimer) { clearInterval(waveTimer); waveTimer = null; } if (destroyEmberPreview) { destroyEmberPreview(); destroyEmberPreview = null; } }
 
 function showHome() {
-cleanupEmberPreview();
-
-app.innerHTML = `
-<main class="home-screen">
-
-<header class="topbar">
-<div class="brand">
-<span class="brand-symbol">✦</span>
-<span>SOUL LEGACY</span>
-<span class="version">MULTIVERSE PROJECT</span>
-</div>
-</header>
-
-<section class="hero">
-<div class="hero-content">
-
-<div class="eyebrow">
-<span></span>
-A NEW JOURNEY BEGINS
-<span></span>
-</div>
-
-<h1>SOUL LEGACY</h1>
-<h2>MULTIVERSE</h2>
-
-<p class="description">
-One Soul. Infinite Worlds.<br>
-Your legacy begins beyond the boundaries of reality.
-</p>
-
-<div class="hero-actions">
-<button class="primary-button" id="loginBtn">
-ENTER THE WORLD
-</button>
-
-<button class="secondary-button" id="registerBtn">
-CREATE ACCOUNT
-</button>
-</div>
-
-<div class="world-info">
-<div>
-<strong>INFINITE</strong>
-<span>WORLDS</span>
-</div>
-
-<div>
-<strong>ONE</strong>
-<span>LEGACY</span>
-</div>
-
-<div>
-<strong>YOUR</strong>
-<span>DESTINY</span>
-</div>
-</div>
-
-</div>
-</section>
-
-<footer>
-<span>SOUL LEGACY MULTIVERSE</span>
-<span>© 2026 KENZIE STUDIOS</span>
-</footer>
-
-</main>
-`;
-
-document.querySelector('#loginBtn').onclick = () => {
-showAccount('login');
-};
-
-document.querySelector('#registerBtn').onclick = () => {
-showAccount('register');
-};
+  cleanup();
+  app.innerHTML = `<main class="login-world"><div class="login-brand">✦ SOUL LEGACY <small>MULTIVERSE</small></div><section class="login-box"><div class="login-emblem">✧</div><p class="eyebrow">INFINITE WAVE ADVENTURE</p><h1>SOUL LEGACY</h1><p class="login-copy">Bangun timmu. Hadapi gelombang tanpa akhir.</p><div class="login-actions"><button class="pixel-btn gold" id="registerBtn">CREATE ACCOUNT</button><button class="pixel-btn violet" id="loginBtn">LOG IN</button></div><p class="login-foot">ONE SOUL · INFINITE WORLDS</p></section></main>`;
+  document.querySelector('#registerBtn').onclick = () => showAccount('register');
+  document.querySelector('#loginBtn').onclick = () => showAccount('login');
 }
 
-// ========================================
-// ACCOUNT PAGE
-// ========================================
-
-function showAccount(mode, initialMessage = '') {
-cleanupEmberPreview();
-
-const isRegister = mode === 'register';
-
-app.innerHTML = `
-<main class="account-screen">
-
-<header class="account-header">
-<div class="brand">
-<span class="brand-symbol">✦</span>
-<span>SOUL LEGACY</span>
-</div>
-
-<button class="back-button" id="backBtn">
-BACK
-</button>
-</header>
-
-<section class="account-content">
-
-<div class="account-heading">
-<div class="account-symbol">✧</div>
-
-<h1>
-${isRegister ? 'CREATE ACCOUNT' : 'WELCOME BACK'}
-</h1>
-
-<p>
-${isRegister
-? 'Begin your journey across the multiverse.'
-: 'Your legacy is waiting for you.'}
-</p>
-</div>
-
-<form class="account-card" id="accountForm">
-
-<div class="form-title">
-${isRegister ? 'NEW TRAVELER' : 'PLAYER LOGIN'}
-</div>
-
-<label for="nickname">NICKNAME</label>
-
-<input
-id="nickname"
-type="text"
-placeholder="Enter your nickname"
-minlength="3"
-maxlength="20"
-autocomplete="username"
-required
->
-
-<label for="password">PASSWORD</label>
-
-<input
-id="password"
-type="password"
-placeholder="Enter your password"
-minlength="8"
-autocomplete="${isRegister ? 'new-password' : 'current-password'}"
-required
->
-
-${isRegister ? `
-<label for="confirmPassword">
-CONFIRM PASSWORD
-</label>
-
-<input
-id="confirmPassword"
-type="password"
-placeholder="Repeat your password"
-autocomplete="new-password"
-required
->
-` : ''}
-
-<p class="form-message" id="formMessage">
-${escapeHTML(initialMessage)}
-</p>
-
-<button
-class="primary-button account-submit"
-type="submit"
->
-${isRegister ? 'CREATE MY ACCOUNT' : 'ENTER THE WORLD'}
-</button>
-
-<div class="account-switch">
-${isRegister
-? 'Already have an account? <button type="button" id="switchBtn">Login</button>'
-: 'New to this world? <button type="button" id="switchBtn">Register</button>'}
-</div>
-
-</form>
-
-<p class="account-note">
-ONE NICKNAME. ONE PLAYER. ONE LEGACY.
-</p>
-
-</section>
-</main>
-`;
-
-document.querySelector('#backBtn').onclick = showHome;
-
-document.querySelector('#switchBtn').onclick = () => {
-showAccount(isRegister ? 'login' : 'register');
-};
-
-document.querySelector('#accountForm').onsubmit = async (event) => {
-event.preventDefault();
-
-const nickname =
-document.querySelector('#nickname').value.trim();
-
-const password =
-document.querySelector('#password').value;
-
-const message =
-document.querySelector('#formMessage');
-
-const submitButton = document.querySelector(
-'#accountForm button[type="submit"]'
-);
-
-const validNickname =
-/^[A-Za-z0-9_]+(?: [A-Za-z0-9_]+)*$/.test(nickname) &&
-nickname.length >= 3 &&
-nickname.length <= 20;
-
-if (!validNickname) {
-message.textContent =
-'Nickname must be 3-20 characters. Only letters, numbers, spaces and underscores are allowed.';
-return;
-}
-
-if (password.length < 8) {
-message.textContent =
-'Password must contain at least 8 characters.';
-return;
-}
-
-if (isRegister) {
-const confirmPassword =
-document.querySelector('#confirmPassword').value;
-
-if (password !== confirmPassword) {
-message.textContent = 'Passwords do not match.';
-return;
-}
-}
-
-submitButton.disabled = true;
-message.textContent = 'Connecting to account service...';
-
-try {
-
-// REGISTER
-if (isRegister) {
-const { data, error } =
-await supabase.functions.invoke(
-'slm-register',
-{
-body: {
-nickname,
-password
-}
-}
-);
-
-if (error) {
-let detail = error.message;
-
-try {
-const result = await error.context.json();
-
-if (result.error) {
-detail = result.error;
-}
-} catch {}
-
-throw new Error(detail);
-}
-
-if (!data?.success) {
-throw new Error(
-data?.error || 'Registration failed.'
-);
-}
-
-showAccount(
-'login',
-'Account created successfully! You can now log in.'
-);
-
-return;
-}
-
-// LOGIN
-const { data, error } =
-await supabase.functions.invoke(
-'slm-login',
-{
-body: {
-nickname,
-password
-}
-}
-);
-
-if (error) {
-let detail = error.message;
-
-try {
-const result = await error.context.json();
-
-if (result.error) {
-detail = result.error;
-}
-} catch {}
-
-throw new Error(detail);
-}
-
-if (
-!data?.session?.access_token ||
-!data?.session?.refresh_token
-) {
-throw new Error('Login session not returned.');
-}
-
-const { error: sessionError } =
-await supabase.auth.setSession({
-access_token: data.session.access_token,
-refresh_token: data.session.refresh_token
-});
-
-if (sessionError) {
-throw sessionError;
-}
-
-await showPlayerHome(
-data.user?.nickname || nickname
-);
-
-} catch (error) {
-message.textContent =
-error.message || 'Something went wrong. Please try again.';
-
-submitButton.disabled = false;
-}
-};
-}
-
-// ========================================
-// CHARACTER COLLECTION
-// ========================================
-
-function renderCharacters(characters) {
-  if (!characters?.length) {
-    return '<p class="empty-state">No characters found.</p>';
-  }
-
-  const displayName = name => {
-    const normalized = String(name || '').trim().toLowerCase();
-    return normalized === 'ember lyn' ? 'Triple Swordsman' : name;
-  };
-
-  return `
-    <div class="character-grid">
-      ${characters.map(character => `
-        <article class="character-entry">
-          <div class="character-art-placeholder" aria-hidden="true">✦</div>
-          <div class="character-info">
-            <div class="character-name">${escapeHTML(displayName(character.name))}</div>
-            <div class="character-rarity">${escapeHTML(character.rarity || 'Unknown rarity')}</div>
-            <div class="character-tags">
-              <span>${escapeHTML(character.element || 'Unknown')}</span>
-              <span>${escapeHTML(character.role || 'Unknown')}</span>
-            </div>
-            <div class="character-level">LV. ${formatNumber(character.level)}</div>
-          </div>
-        </article>
-      `).join('')}
-    </div>
-  `;
-}
-
-// ========================================
-// EMBER LYN ANIMATION
-// ========================================
-
-function startEmberPreview() {
-const container =
-document.querySelector('#emberPreview');
-
-if (!container) return;
-
-try {
-cleanupEmberPreview();
-
-destroyEmberPreview =
-mountEmberPreview(container);
-
-} catch (error) {
-console.error('Ember preview error:', error);
-
-container.innerHTML = `
-<p style="text-align:center;color:#ff7777;padding:20px;">
-Unable to load character animation.
-Check the sprite file and preview.
-</p>
-`;
-}
-}
-
-// ========================================
-// PLAYER DASHBOARD
-// ========================================
-
-async function showPlayerHome(nickname) {
-cleanupEmberPreview();
-
-app.innerHTML = `
-<main class="account-screen player-screen">
-  <header class="account-header player-topbar">
-    <div class="brand"><span class="brand-symbol">✦</span><span>SOUL LEGACY</span><span class="version">MULTIVERSE</span></div>
-    <div class="topbar-status">WORLD LINK <strong>ONLINE</strong></div>
-    <button class="fullscreen-button" id="fullscreenBtn" type="button" aria-label="Enter fullscreen">⛶ <span>FULLSCREEN</span></button>
-    <button class="back-button" id="logoutBtn" type="button">LOG OUT</button>
-  </header>
-  <section class="account-content player-content">
-    <div class="account-heading player-welcome">
-      <div class="account-symbol">✧</div>
-      <div><p class="welcome-kicker">WELCOME BACK, TRAVELER</p><h1>${escapeHTML(nickname)}</h1><p>Your legacy has begun. The multiverse awaits.</p></div>
-    </div>
-    <div class="account-card player-card" id="playerCard">
-      <div class="loading-panel"><div class="loading-orb">✦</div><div class="form-title">SYNCHRONIZING PLAYER DATA</div><p>Connecting to the multiverse...</p></div>
-    </div>
-  </section>
-</main>
-`;
-
-document.querySelector('#fullscreenBtn').onclick = async () => {
-  try {
-    if (!document.fullscreenElement) {
-      await document.documentElement.requestFullscreen?.();
-      try { await screen.orientation?.lock?.('landscape'); } catch { /* Browser may not support orientation lock. */ }
-    } else {
-      await document.exitFullscreen?.();
+function showAccount(mode, note = '') {
+  cleanup();
+  const register = mode === 'register';
+  app.innerHTML = `<main class="account-world"><button class="pixel-btn small back" id="backBtn">← BACK</button><form class="account-box" id="accountForm"><div class="login-emblem">✦</div><p class="eyebrow">SOUL LEGACY MULTIVERSE</p><h1>${register?'CREATE PLAYER':'WELCOME BACK'}</h1><label>NICKNAME<input id="nickname" minlength="3" maxlength="20" autocomplete="username" required placeholder="Your nickname"></label><label>PASSWORD<input id="password" type="password" minlength="8" autocomplete="${register?'new-password':'current-password'}" required placeholder="At least 8 characters"></label>${register?'<label>CONFIRM PASSWORD<input id="confirmPassword" type="password" minlength="8" autocomplete="new-password" required placeholder="Repeat password"></label>':''}<p class="form-message" id="formMessage">${esc(note)}</p><button class="pixel-btn gold submit" type="submit">${register?'CREATE & PLAY':'ENTER GAME'}</button><button class="text-switch" type="button" id="switchBtn">${register?'Already have an account? Log in':'New player? Create account'}</button></form></main>`;
+  document.querySelector('#backBtn').onclick = showHome;
+  document.querySelector('#switchBtn').onclick = () => showAccount(register?'login':'register');
+  document.querySelector('#accountForm').onsubmit = async event => {
+    event.preventDefault();
+    const nickname = document.querySelector('#nickname').value.trim();
+    const password = document.querySelector('#password').value;
+    const message = document.querySelector('#formMessage');
+    const button = document.querySelector('.submit');
+    if (!/^[A-Za-z0-9_]+(?: [A-Za-z0-9_]+)*$/.test(nickname) || nickname.length < 3 || nickname.length > 20) { message.textContent='Nickname harus 3–20 karakter; gunakan huruf, angka, spasi, atau underscore.'; return; }
+    if (password.length < 8) { message.textContent='Password minimal 8 karakter.'; return; }
+    if (register && password !== document.querySelector('#confirmPassword').value) { message.textContent='Konfirmasi password tidak sama.'; return; }
+    button.disabled = true; message.textContent = register ? 'Membuat akun dan menyiapkan arena...' : 'Menghubungkan akun...';
+    try {
+      if (register) {
+        const {data,error} = await supabase.functions.invoke('slm-register',{body:{nickname,password}});
+        if (error) { let detail=error.message; try { const result=await error.context.json(); if(result.error) detail=result.error; } catch {} throw new Error(detail); }
+        if (!data?.success) throw new Error(data?.error || 'Registrasi gagal.');
+      }
+      // Sign in after registration so a new player enters the game immediately.
+      const {data,error} = await supabase.functions.invoke('slm-login',{body:{nickname,password}});
+      if (error) { let detail=error.message; try { const result=await error.context.json(); if(result.error) detail=result.error; } catch {} throw new Error(detail); }
+      if (!data?.session?.access_token || !data?.session?.refresh_token) throw new Error(register ? 'Akun dibuat, tetapi login otomatis gagal. Silakan login.' : 'Sesi login tidak diterima.');
+      const {error:sessionError} = await supabase.auth.setSession({access_token:data.session.access_token,refresh_token:data.session.refresh_token});
+      if (sessionError) throw sessionError;
+      await showGame(data.user?.nickname || nickname);
+    } catch (error) {
+      message.textContent = error.message || 'Terjadi kesalahan. Coba lagi.';
+      button.disabled = false;
+      if (register && /login otomatis gagal/i.test(message.textContent)) {
+        const retry = document.createElement('button'); retry.type='button'; retry.className='text-switch'; retry.textContent='Akun sudah dibuat — lanjut login'; retry.onclick=()=>showAccount('login', 'Akun berhasil dibuat. Silakan login.'); message.after(retry);
+      }
     }
-  } catch (error) {
-    console.info('Fullscreen is not available in this browser:', error);
-  }
-};
-
-document.querySelector('#logoutBtn').onclick = async () => {
-cleanupEmberPreview();
-
-const { error } = await supabase.auth.signOut();
-
-if (error) {
-alert('Logout failed. Please try again.');
-return;
+  };
 }
 
-showHome();
-};
+function characterName(character) { const name=String(character?.name || 'Unknown Hero'); return name.toLowerCase()==='ember lyn'?'Triple Swordsman':name; }
+function avatarMarkup(character,index) { const symbols=['⚔','✦','☄','❖','♜','❄','♛','◈','✧']; return `<div class="unit-avatar tone-${index%6}"><span>${symbols[index%symbols.length]}</span></div>`; }
+function renderParty(characters) {
+  const team=(characters||[]).slice(0,4);
+  if(!team.length) return '<div class="empty-party">Starter summon untuk mendapatkan anggota tim.</div>';
+  return team.map((c,i)=>`<article class="party-card" data-hero="${i}">${avatarMarkup(c,i)}<div class="party-meta"><b>${esc(characterName(c))}</b><small>LV ${num(c.level)} · ${esc(c.rarity||'HERO')}</small><div class="hp-track"><i style="width:${Math.max(28,94-i*9)}%"></i></div></div></article>`).join('');
+}
+function renderRoster(characters) { return characters.length ? `<div class="roster-grid">${characters.map((c,i)=>`<article class="roster-card">${avatarMarkup(c,i)}<div><b>${esc(characterName(c))}</b><small>${esc(c.element||'Unknown')} · ${esc(c.role||'Adventurer')}</small><small>LEVEL ${num(c.level)} · ${esc(c.rarity||'—')}</small></div></article>`).join('')}</div>` : '<p class="empty-party">Belum ada karakter. Klaim starter summon terlebih dahulu.</p>'; }
 
-try {
+function openPanel(title, body) {
+  closePanel();
+  const layer=document.createElement('div'); layer.className='modal-layer'; layer.id='gameModal';
+  layer.innerHTML=`<section class="game-modal"><header><b>${esc(title)}</b><button class="pixel-btn close-modal" id="closeModal">✕</button></header><div class="modal-content">${body}</div></section>`;
+  document.body.append(layer); document.querySelector('#closeModal').onclick=closePanel;
+  layer.addEventListener('click',e=>{if(e.target===layer) closePanel();});
+}
+function closePanel(){document.querySelector('#gameModal')?.remove(); if(destroyEmberPreview){destroyEmberPreview();destroyEmberPreview=null;}}
 
-// VERIFY AUTHENTICATED USER
-const { data: userData, error: userError } =
-await supabase.auth.getUser();
-
-if (userError || !userData.user) {
-throw new Error('Unable to verify player account.');
+function showGame(nickname) {
+  cleanup();
+  app.innerHTML=`<main class="game-screen" id="gameScreen">
+    <header class="game-top"><div class="brand-mini"><span>✦</span><b>SOUL LEGACY</b><small>MULTIVERSE</small></div><div class="player-level"><b>LV <strong id="levelValue">1</strong></b><span><i id="xpBar"></i></span><small id="xpText">0 EXP</small></div><div class="wave-box"><b>WAVE <strong id="waveValue">1</strong></b><small id="waveBest">BEST 1 · INFINITE FRONTIER</small></div><div class="currencies"><span>◆ <b id="goldValue">0</b></span><span>✧ <b id="gemValue">0</b></span></div><button class="pixel-btn tiny" id="fullscreenBtn">⛶</button><button class="pixel-btn tiny logout" id="logoutBtn">↪</button></header>
+    <nav class="side-nav"><button class="nav-btn active" data-panel="PLAY">⚔<small>PLAY</small></button><button class="nav-btn" data-panel="HEROES">♟<small>HEROES</small></button><button class="nav-btn" data-panel="BAG">▣<small>BAG</small></button><button class="nav-btn" data-panel="PETS">卵<small>PETS</small></button><button class="nav-btn" data-panel="GUILD">⚑<small>GUILD</small></button><button class="nav-btn" data-panel="MORE">•••<small>MORE</small></button><button class="nav-btn shop" data-panel="SHOP">◆<small>SHOP</small></button></nav>
+    <section class="arena" id="arena"><div class="arena-sky"><div class="moon"></div><div class="distant-tower t1"></div><div class="distant-tower t2"></div><div class="distant-tower t3"></div></div><div class="arena-info"><b id="arenaTitle">INFINITE WAVE</b><small id="arenaSubtitle">Defeat enemies to reach the next wave.</small></div><div class="battle-controls"><button class="pixel-btn violet" id="pauseBtn">Ⅱ PAUSE</button><button class="pixel-btn blue" id="speedBtn">» 1×</button><button class="pixel-btn green" id="autoBtn">AUTO: ON</button></div><div class="battle-ground"><div class="team-line" id="teamLine"></div><div class="enemy-line" id="enemyLine"><div class="enemy-unit">☠<small>WAVE 1</small></div><div class="enemy-unit">♜<small>ENEMY</small></div><div class="enemy-unit">✹<small>ENEMY</small></div></div><div class="battle-flash" id="battleFlash">✦</div></div><div class="battle-status"><span id="battleStatus">YOUR TEAM IS READY</span><span id="waveProgress">0 / 100</span></div></section>
+    <aside class="right-panel"><header><b>PLAYERS</b><strong>1</strong></header><div class="server-title">IN THIS WORLD <small>ONLINE</small></div><article class="self-player"><span>✦</span><div><b id="nicknameValue">${esc(nickname)}</b><small>YOUR ADVENTURER · ONLINE</small></div></article><div class="right-stats"><div><small>PLAYER ID</small><b id="playerIdValue">—</b></div><div><small>RANK</small><b id="rankValue">Novice</b></div><div><small>CHAPTER</small><b id="chapterValue">1</b></div></div><button class="pixel-btn stats-btn" id="statsBtn">▤ PLAYER STATS⌄</button><div id="statsDetails" class="stats-details" hidden></div></aside>
+    <footer class="bottom-bar"><div class="party-strip" id="partyStrip"><div class="empty-party">Loading team...</div></div><button class="summon-button" id="summonBtn"><span>✦</span><b>SUMMON</b><small>STARTER / HEROES</small></button></footer>
+    <div class="toast" id="toast" aria-live="polite"></div>
+  </main>`;
+  document.querySelector('#fullscreenBtn').onclick=async()=>{try{if(!document.fullscreenElement){await document.documentElement.requestFullscreen?.();try{await screen.orientation?.lock?.('landscape');}catch{}}else await document.exitFullscreen?.();}catch{toast('Fullscreen tidak tersedia di browser ini.');}};
+  document.querySelector('#logoutBtn').onclick=async()=>{cleanup();await supabase.auth.signOut();showHome();};
+  document.querySelectorAll('.nav-btn').forEach(btn=>btn.onclick=()=>handleNav(btn.dataset.panel));
+  document.querySelector('#pauseBtn').onclick=()=>{gameState.paused=!gameState.paused;document.querySelector('#pauseBtn').textContent=gameState.paused?'▶ RESUME':'Ⅱ PAUSE';document.querySelector('#battleStatus').textContent=gameState.paused?'BATTLE PAUSED':'YOUR TEAM IS FIGHTING';};
+  document.querySelector('#speedBtn').onclick=()=>{gameState.speed=gameState.speed===1?2:gameState.speed===2?3:1;document.querySelector('#speedBtn').textContent=`» ${gameState.speed}×`;};
+  document.querySelector('#autoBtn').onclick=()=>{gameState.auto=!gameState.auto;document.querySelector('#autoBtn').textContent=`AUTO: ${gameState.auto?'ON':'OFF'}`;};
+  document.querySelector('#summonBtn').onclick=()=>showSummonPanel();
+  document.querySelector('#statsBtn').onclick=()=>{const el=document.querySelector('#statsDetails');el.hidden=!el.hidden;};
+  loadGameData(nickname);
 }
 
-const userId = userData.user.id;
+function toast(message){const el=document.querySelector('#toast');if(!el)return;el.textContent=message;el.classList.add('show');setTimeout(()=>el.classList.remove('show'),2200);}
+function handleNav(panel){document.querySelectorAll('.nav-btn').forEach(b=>b.classList.toggle('active',b.dataset.panel===panel));if(panel==='PLAY'){closePanel();return;}const p=gameState.progress||{};const content={HEROES:`<p class="modal-lead">Your collected heroes</p>${renderRoster(gameState.characters)}<div id="emberPreview" class="modal-preview"></div>`,BAG:`<p class="modal-lead">Adventurer inventory</p><div class="inventory-grid"><div>◆<b>${num(p.gold)}</b><small>GOLD</small></div><div>✧<b>${num(p.gems)}</b><small>GEMS</small></div><div>⚡<b>${num(p.stamina)} / ${num(p.max_stamina)}</b><small>STAMINA</small></div></div>`,PETS:'<p class="modal-lead">Pet system is waiting for your first companion.</p>',GUILD:'<p class="modal-lead">Guild portal — coming soon.</p>',MORE:`<div class="menu-list"><button id="profileMenu">PLAYER PROFILE</button><button id="helpMenu">HOW TO PLAY</button><button id="logoutMenu">LOG OUT</button></div>`,SHOP:'<p class="modal-lead">The shop will open in a future update.</p>'};openPanel(panel,content[panel]||'');if(panel==='HEROES'){const c=document.querySelector('#emberPreview');if(c){try{destroyEmberPreview=mountEmberPreview(c);}catch{c.textContent='Character preview unavailable';}}}if(panel==='MORE'){document.querySelector('#profileMenu').onclick=()=>openPanel('PLAYER PROFILE',`<div class="profile-details"><b>${esc(gameState.profile?.nickname||'Player')}</b><p>PLAYER ID: ${esc(gameState.profile?.player_id||'—')}</p><p>ACCOUNT CREATED: ${date(gameState.profile?.created_at)}</p></div>`);document.querySelector('#helpMenu').onclick=()=>openPanel('HOW TO PLAY','<p class="modal-lead">Your heroes automatically fight endless waves. Pause, change battle speed, or toggle AUTO. Use Heroes to view your team and Summon to claim starter heroes.</p>');document.querySelector('#logoutMenu').onclick=()=>document.querySelector('#logoutBtn').click();}}
 
-// LOAD PLAYER PROFILE
-const { data: profile, error: profileError } =
-await supabase
-.from('player_profiles')
-.select(`
-nickname,
-player_id,
-created_at,
-starter_claimed_at
-`)
-.eq('user_id', userId)
-.single();
+async function showSummonPanel(){const claimed=!!gameState.profile?.starter_claimed_at;if(claimed){openPanel('SUMMON ALTAR',`<p class="modal-lead">Starter summon already claimed on ${date(gameState.profile.starter_claimed_at)}.</p><p class="modal-lead">Your current roster: ${gameState.characters.length} heroes.</p>${renderRoster(gameState.characters)}`);return;}openPanel('STARTER SUMMON','<p class="modal-lead">Claim your first five heroes and enter the infinite wave battle.</p><button class="pixel-btn gold summon-confirm" id="claimStarter">✦ SUMMON 5 STARTER HEROES</button><p class="form-message" id="summonMessage"></p>');document.querySelector('#claimStarter').onclick=async()=>{const b=document.querySelector('#claimStarter'),m=document.querySelector('#summonMessage');b.disabled=true;m.textContent='Calling the summoning altar...';try{const {data,error}=await supabase.rpc('claim_starter_characters');if(error)throw error;if(!data?.success||!Array.isArray(data.characters)||data.characters.length!==5)throw new Error('Summon response tidak sesuai.');closePanel();await loadGameData(gameState.profile.nickname);toast('5 starter heroes joined your team!');}catch(e){m.textContent=e.message||'Summon failed.';b.disabled=false;}};}
 
-if (profileError) {
-throw profileError;
+async function loadGameData(nickname){
+  try{
+    const {data:userData,error:userError}=await supabase.auth.getUser();if(userError||!userData.user)throw new Error('Sesi pemain tidak valid.');const userId=userData.user.id;
+    const [{data:profile,error:profileError},{data:progress,error:progressError},{data:owned,error:charactersError}]=await Promise.all([
+      supabase.from('player_profiles').select('nickname,player_id,created_at,starter_claimed_at').eq('user_id',userId).single(),
+      supabase.from('player_progress').select('level,exp,gold,gems,stamina,max_stamina,player_rank,chapter').eq('user_id',userId).single(),
+      supabase.from('player_characters').select('instance_id,level,game_characters(character_id,name,rarity,element,role)').eq('user_id',userId)
+    ]);
+    if(profileError)throw profileError;if(progressError)throw progressError;if(charactersError)throw charactersError;if(!profile||!progress)throw new Error('Player data incomplete.');
+    gameState.profile=profile;gameState.progress=progress;gameState.characters=(owned||[]).filter(x=>x.game_characters).map(x=>({...x.game_characters,level:x.level}));
+    gameState.wave=1;gameState.best=1;gameState.paused=false;
+    updateHUD();startBattleLoop();
+    document.querySelector('#partyStrip').innerHTML=renderParty(gameState.characters);
+    document.querySelector('#nicknameValue').textContent=profile.nickname||nickname;
+    document.querySelector('#playerIdValue').textContent=profile.player_id||'—';document.querySelector('#rankValue').textContent=progress.player_rank||'Novice';document.querySelector('#chapterValue').textContent=num(progress.chapter);
+    document.querySelector('#statsDetails').innerHTML=`<p>LEVEL ${num(progress.level)}</p><p>EXPERIENCE ${num(progress.exp)} EXP</p><p>CREATED ${date(profile.created_at)}</p><p>STAMINA ${num(progress.stamina)} / ${num(progress.max_stamina)}</p>`;
+    document.querySelector('#teamLine').innerHTML=gameState.characters.slice(0,4).map((c,i)=>`<div class="battle-unit hero-unit unit-${i}">${avatarMarkup(c,i)}<span class="unit-name">${esc(characterName(c))}</span><div class="unit-health"><i></i></div><small>LV ${num(c.level)}</small></div>`).join('')||'<div class="empty-party">SUMMON HEROES TO BUILD YOUR TEAM</div>';
+    if(!profile.starter_claimed_at)toast('Welcome! Open SUMMON to claim your starter team.');
+  }catch(error){console.error(error);const arena=document.querySelector('#arena');if(arena)arena.innerHTML=`<div class="load-error"><b>WORLD LINK ERROR</b><p>${esc(error.message)}</p><button class="pixel-btn gold" id="retryLoad">RETRY</button></div>`;document.querySelector('#retryLoad')?.addEventListener('click',()=>loadGameData(nickname));}
 }
+function updateHUD(){const p=gameState.progress||{};document.querySelector('#levelValue').textContent=num(p.level||1);document.querySelector('#xpText').textContent=`${num(p.exp)} EXP`;document.querySelector('#xpBar').style.width=`${Math.min(100,Number(p.exp||0)%100)}%`;document.querySelector('#goldValue').textContent=num(p.gold);document.querySelector('#gemValue').textContent=num(p.gems);document.querySelector('#waveValue').textContent=num(gameState.wave);document.querySelector('#waveBest').textContent=`BEST ${num(gameState.best)} · INFINITE FRONTIER`;}
+function startBattleLoop(){if(waveTimer)clearInterval(waveTimer);let progress=0;waveTimer=setInterval(()=>{if(gameState.paused||!gameState.auto)return;progress+=gameState.speed*2.4;if(progress>=100){progress=0;gameState.wave++;gameState.best=Math.max(gameState.best,gameState.wave);updateHUD();const title=document.querySelector('#arenaTitle');if(title)title.textContent=gameState.wave%5===0?'⚠ ELITE BOSS WAVE':'INFINITE WAVE';const sub=document.querySelector('#arenaSubtitle');if(sub)sub.textContent=`Wave ${gameState.wave} · New enemies approach!`;const status=document.querySelector('#battleStatus');if(status)status.textContent=gameState.wave%5===0?'ELITE ENEMY DEFEATED!':'WAVE CLEARED · NEXT WAVE';const enemies=document.querySelector('#enemyLine');if(enemies){const symbols=['☠','♜','✹','♟','◈'];enemies.innerHTML=Array.from({length:3},(_,i)=>`<div class="enemy-unit enemy-${i}">${symbols[(gameState.wave+i)%symbols.length]}<small>${gameState.wave%5===0?'ELITE':'WAVE '+gameState.wave}</small></div>`).join('');}document.querySelector('#battleFlash')?.classList.add('flash');setTimeout(()=>document.querySelector('#battleFlash')?.classList.remove('flash'),400);}const bar=document.querySelector('#waveProgress');if(bar)bar.textContent=`${Math.floor(progress)} / 100`;},160);}
 
-// LOAD PLAYER PROGRESSION
-const { data: progress, error: progressError } =
-await supabase
-.from('player_progress')
-.select(`
-level,
-exp,
-gold,
-gems,
-stamina,
-max_stamina,
-player_rank,
-chapter
-`)
-.eq('user_id', userId)
-.single();
-
-if (progressError) {
-throw progressError;
-}
-
-if (!profile || !progress) {
-throw new Error('Player data is incomplete.');
-}
-
-// LOAD OWNED CHARACTERS
-const { data: ownedCharacters, error: charactersError } =
-await supabase
-.from('player_characters')
-.select(`
-instance_id,
-level,
-game_characters (
-character_id,
-name,
-rarity,
-element,
-role
-)
-`)
-.eq('user_id', userId);
-
-if (charactersError) {
-throw charactersError;
-}
-
-const characters = (ownedCharacters || [])
-.filter(item => item.game_characters)
-.map(item => ({
-...item.game_characters,
-level: item.level
-}));
-
-const card = document.querySelector('#playerCard');
-
-if (!card) return;
-
-// DISPLAY PLAYER DATA
-card.innerHTML = `
-  <div class="dashboard-section-title">
-    <span class="section-glyph">✧</span>
-    <div><span class="section-kicker">PLAYER OVERVIEW</span><h2>ADVENTURER RECORD</h2></div>
-    <span class="online-indicator">CONNECTED</span>
-  </div>
-  <div class="dashboard-grid">
-    <section class="dashboard-panel profile-panel">
-      <div class="panel-label">PLAYER PROFILE</div>
-      <div class="profile-name">${escapeHTML(profile.nickname)}</div>
-      <div class="data-line"><span>PLAYER ID</span><strong>${escapeHTML(profile.player_id)}</strong></div>
-      <div class="data-line"><span>ACCOUNT STATUS</span><strong class="status-online">CONNECTED</strong></div>
-      <div class="data-line"><span>CREATED</span><strong>${escapeHTML(formatDate(profile.created_at))}</strong></div>
-    </section>
-    <section class="dashboard-panel progression-panel">
-      <div class="panel-label">PLAYER PROGRESSION</div>
-      <div class="level-display"><span>LEVEL</span><strong>${formatNumber(progress.level)}</strong></div>
-      <div class="data-line"><span>EXPERIENCE</span><strong>${formatNumber(progress.exp)} EXP</strong></div>
-      <div class="data-line"><span>RANK</span><strong>${escapeHTML(progress.player_rank)}</strong></div>
-      <div class="data-line"><span>CHAPTER</span><strong>${formatNumber(progress.chapter)}</strong></div>
-    </section>
-    <section class="dashboard-panel currency-panel">
-      <div class="panel-label">RESOURCES</div>
-      <div class="resource-row"><span class="resource-icon gold-icon">◆</span><div><small>GOLD</small><strong>${formatNumber(progress.gold)}</strong></div></div>
-      <div class="resource-row"><span class="resource-icon gem-icon">✧</span><div><small>GEMS</small><strong>${formatNumber(progress.gems)}</strong></div></div>
-      <div class="resource-row"><span class="resource-icon stamina-icon">⚡</span><div><small>STAMINA</small><strong>${formatNumber(progress.stamina)} / ${formatNumber(progress.max_stamina)}</strong></div></div>
-    </section>
-    <section class="dashboard-panel summon-panel" id="starterSection"></section>
-    <section class="dashboard-panel preview-panel">
-      <div class="panel-label">HERO PREVIEW</div>
-      <div id="emberPreview" class="ember-preview"></div>
-      <p class="preview-caption">TRIPLE SWORDSMAN · CHARACTER PREVIEW</p>
-      <p class="preview-note">Sprite art will use the current preview asset until the dedicated Triple Swordsman sprite sheet is added.</p>
-    </section>
-    <section class="dashboard-panel collection-panel" id="collectionSection"></section>
-  </div>
-`;
-
-// START PHASER PREVIEW
-startEmberPreview();
-
-const starterSection =
-document.querySelector('#starterSection');
-
-const collectionSection =
-document.querySelector('#collectionSection');
-
-// ========================================
-// STARTER NOT CLAIMED
-// ========================================
-
-if (!profile.starter_claimed_at) {
-
-starterSection.innerHTML = `
-<div class="form-title">
-STARTER SUMMON
-</div>
-
-<p>
-Your journey begins with five random characters.
-</p>
-
-<p>
-You can claim your starter characters only once.
-</p>
-
-<button
-class="primary-button"
-id="starterSummonBtn"
-type="button"
->
-SUMMON 5 CHARACTERS
-</button>
-
-<p class="form-message" id="summonMessage"></p>
-`;
-
-document.querySelector('#starterSummonBtn').onclick =
-async () => {
-
-const button =
-document.querySelector('#starterSummonBtn');
-
-const message =
-document.querySelector('#summonMessage');
-
-button.disabled = true;
-button.textContent = 'SUMMONING...';
-
-message.textContent =
-'Connecting to summoning engine...';
-
-try {
-
-// CALL DATABASE FUNCTION
-const { data, error } =
-await supabase.rpc(
-'claim_starter_characters'
-);
-
-if (error) throw error;
-
-if (
-!data?.success ||
-!data?.characters ||
-data.characters.length !== 5
-) {
-throw new Error(
-'Invalid summoning response.'
-);
-}
-
-// RELOAD DASHBOARD AND COLLECTION
-await showPlayerHome(profile.nickname);
-
-} catch (error) {
-
-message.textContent =
-error.message ||
-'Summoning failed. Please try again.';
-
-button.disabled = false;
-button.textContent = 'SUMMON 5 CHARACTERS';
-
-}
-};
-
-} else {
-
-// STARTER ALREADY CLAIMED
-starterSection.innerHTML = `
-<div class="form-title">
-STARTER SUMMON
-</div>
-
-<p>
-Starter claim completed:
-${escapeHTML(formatDate(profile.starter_claimed_at))}
-</p>
-
-<p>
-Your starter characters are permanently recorded.
-</p>
-`;
-
-}
-
-// ========================================
-// CHARACTER COLLECTION
-// ========================================
-
-collectionSection.innerHTML = `
-<div class="form-title">
-CHARACTER COLLECTION
-</div>
-
-<p>
-Total characters owned:
-${formatNumber(characters.length)}
-</p>
-
-${renderCharacters(characters)}
-`;
-
-} catch (error) {
-
-cleanupEmberPreview();
-
-const card = document.querySelector('#playerCard');
-
-if (card) {
-card.innerHTML = `
-<div class="form-title">
-PLAYER DATA ERROR
-</div>
-
-<p>
-Unable to load player data.
-</p>
-
-<p>
-${escapeHTML(error.message)}
-</p>
-
-<p>
-Please refresh the page and try again.
-</p>
-`;
-}
-
-}
-}
-
-// ========================================
-// APPLICATION START
-// ========================================
-
-async function startApp() {
-
-showHome();
-
-const { data, error } =
-await supabase.auth.getSession();
-
-if (error || !data.session) {
-return;
-}
-
-const nickname =
-data.session.user.user_metadata?.nickname;
-
-if (nickname) {
-await showPlayerHome(nickname);
-}
-
-}
-
+async function startApp(){showHome();const {data,error}=await supabase.auth.getSession();if(!error&&data.session){const nickname=data.session.user.user_metadata?.nickname||'Traveler';await showGame(nickname);}}
 startApp();
-
