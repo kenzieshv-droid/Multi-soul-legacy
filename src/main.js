@@ -64,8 +64,9 @@ function showAccount(mode, note = '') {
   };
 }
 
-function characterName(character) { const name=String(character?.name || 'Unknown Hero'); return name.toLowerCase()==='ember lyn'?'Triple Swordsman':name; }
-function avatarMarkup(character,index) { const symbols=['⚔','✦','☄','❖','♜','❄','♛','◈','✧']; return `<div class="unit-avatar tone-${index%6}"><span>${symbols[index%symbols.length]}</span></div>`; }
+function isEmberLyn(character) { const name=String(character?.name || '').trim().toLowerCase(); return name==='ember lyn' || name==='ember-lyn' || name==='triple swordsman'; }
+function characterName(character) { return isEmberLyn(character) ? 'Ember Lyn' : String(character?.name || 'Unknown Hero'); }
+function avatarMarkup(character,index) { if (isEmberLyn(character)) return `<div class="unit-avatar ember-avatar tone-${index%6}"><img src="/assets/characters/ember-lyn-idle-spritesheet.png" alt="Ember Lyn" loading="lazy" onerror="this.hidden=true;this.nextElementSibling.hidden=false"><span class="avatar-fallback" hidden>✦</span></div>`; const symbols=['⚔','✦','☄','❖','♜','❄','♛','◈','✧']; return `<div class="unit-avatar tone-${index%6}"><span>${symbols[index%symbols.length]}</span></div>`; }
 function renderParty(characters) {
   const team=(characters||[]).slice(0,4);
   if(!team.length) return '<div class="empty-party">Starter summon untuk mendapatkan anggota tim.</div>';
