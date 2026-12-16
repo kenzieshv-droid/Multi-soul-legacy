@@ -485,6 +485,7 @@ app.innerHTML = `
   <header class="account-header player-topbar">
     <div class="brand"><span class="brand-symbol">✦</span><span>SOUL LEGACY</span><span class="version">MULTIVERSE</span></div>
     <div class="topbar-status">WORLD LINK <strong>ONLINE</strong></div>
+    <button class="fullscreen-button" id="fullscreenBtn" type="button" aria-label="Enter fullscreen">⛶ <span>FULLSCREEN</span></button>
     <button class="back-button" id="logoutBtn" type="button">LOG OUT</button>
   </header>
   <section class="account-content player-content">
@@ -498,6 +499,19 @@ app.innerHTML = `
   </section>
 </main>
 `;
+
+document.querySelector('#fullscreenBtn').onclick = async () => {
+  try {
+    if (!document.fullscreenElement) {
+      await document.documentElement.requestFullscreen?.();
+      try { await screen.orientation?.lock?.('landscape'); } catch { /* Browser may not support orientation lock. */ }
+    } else {
+      await document.exitFullscreen?.();
+    }
+  } catch (error) {
+    console.info('Fullscreen is not available in this browser:', error);
+  }
+};
 
 document.querySelector('#logoutBtn').onclick = async () => {
 cleanupEmberPreview();
