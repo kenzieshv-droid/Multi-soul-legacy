@@ -4,3 +4,26 @@
 @media(max-width:760px) and (orientation:landscape){.game-screen{grid-template-columns:54px minmax(0,1fr) 174px;grid-template-rows:48px minmax(0,1fr) 78px}.game-top{gap:5px;padding:4px 6px}.brand-mini{font-size:7px}.brand-mini small{display:none}.player-level{height:34px;padding:3px 5px;gap:4px}.player-level>span{width:40px}.player-level b{font-size:7px}.player-level small{font-size:6px}.wave-box{height:34px;min-width:108px;padding:3px}.wave-box b{font-size:8px}.wave-box small{font-size:6px}.currencies{height:34px;padding:4px;font-size:7px}.pixel-btn.tiny{padding:5px 6px}.side-nav{gap:3px;padding:5px 3px}.nav-btn{width:46px;min-height:39px;font-size:16px}.nav-btn small{font-size:6px}.right-panel{padding:6px}.right-panel>header{font-size:8px;padding:6px}.server-title{font-size:7px}.self-player{padding:6px;gap:5px}.self-player>span{width:27px;height:27px;font-size:17px}.self-player b{font-size:8px}.self-player small{font-size:6px}.right-stats{gap:2px}.right-stats div{padding:5px}.right-stats small,.right-stats b{font-size:7px}.stats-btn{font-size:7px;padding:6px}.bottom-bar{padding:5px;gap:5px}.party-card{flex-basis:120px;padding:3px;gap:4px}.party-card .unit-avatar{width:35px;height:43px;flex-basis:35px}.party-card .unit-avatar span{font-size:20px}.party-meta b{font-size:7px}.party-meta small{font-size:6px}.summon-button{flex-basis:76px}.summon-button span{font-size:18px}.summon-button b{font-size:8px}.summon-button small{font-size:6px}.battle-controls .pixel-btn{min-width:55px;padding:5px;font-size:7px}.arena-info b{font-size:8px}.arena-info small{font-size:7px}.unit-name{font-size:6px}.battle-status{font-size:6px}.enemy-unit small{font-size:6px}}
 @media(max-height:360px) and (orientation:landscape){.game-screen{grid-template-rows:42px minmax(0,1fr) 66px}.side-nav{gap:2px}.nav-btn{min-height:32px}.right-panel{padding:4px}.bottom-bar{padding:3px}.party-card .unit-avatar{height:36px}.summon-button small{display:none}}
 @media(orientation:portrait){.login-world,.account-world{min-height:100dvh;height:auto;overflow:auto}.login-box,.account-box{margin:50px 0}}
+
+/* Formation + short advance/strike/return battle motion */
+.team-line{display:block;height:94%;width:52%;left:2%;bottom:2%;}
+.battle-unit{position:absolute;gap:2px;transform:translate3d(0,0,0);will-change:transform;z-index:2;}
+/* Four formation slots: front, front-rear, rear-front, rear-rear. */
+.formation-slot-0{left:4%;bottom:0%;z-index:4;}
+.formation-slot-1{left:24%;bottom:28%;z-index:2;}
+.formation-slot-2{left:39%;bottom:0%;z-index:3;}
+.formation-slot-3{left:59%;bottom:28%;z-index:1;}
+.battle-unit.attacking{animation:heroAdvanceStrike .82s cubic-bezier(.2,.75,.25,1) both!important;z-index:8;}
+@keyframes heroAdvanceStrike{0%{transform:translate3d(0,0,0) scale(1)}22%{transform:translate3d(clamp(42px,8vw,118px),-5px,0) scale(1.08)}42%{transform:translate3d(clamp(52px,9vw,132px),-2px,0) scale(1.1)}58%{transform:translate3d(clamp(52px,9vw,132px),-2px,0) scale(1.1)}100%{transform:translate3d(0,0,0) scale(1)}}
+.enemy-line{width:38%;right:2%;height:88%;bottom:3%;align-items:flex-end;}
+.enemy-unit{width:31%;height:auto;min-height:65%;display:flex;flex-direction:column;justify-content:flex-end;gap:3px;}
+.enemy-unit span{font-size:clamp(28px,5vw,58px);line-height:1.1;filter:drop-shadow(2px 3px #16091e);}
+.enemy-unit b{font-size:clamp(5px,.62vw,8px);text-align:center;color:#ffc2d4;text-shadow:1px 2px #16091e;max-width:100%;}
+.enemy-unit small{font-size:7px;text-align:center;}
+.enemy-0{transform:translateY(-9%);}.enemy-1{transform:translateY(2%);}.enemy-2{transform:translateY(-17%);}
+.enemy-enter{animation:enemyArrive .45s ease-out both;}
+@keyframes enemyArrive{from{opacity:0;transform:translateX(28px) translateY(12px)}to{opacity:1}}
+.battle-flash{left:67%;top:48%;}
+@media(max-width:760px) and (orientation:landscape){.team-line{width:54%;}.enemy-line{width:37%;}.formation-slot-0{left:2%;}.formation-slot-1{left:23%;}.formation-slot-2{left:40%;}.formation-slot-3{left:61%;}.battle-unit.attacking{animation-name:heroAdvanceStrikeMobile!important}.enemy-unit b{font-size:5px}}
+@keyframes heroAdvanceStrikeMobile{0%{transform:translateX(0) scale(1)}25%{transform:translateX(clamp(35px,9vw,72px)) scale(1.08)}55%{transform:translateX(clamp(35px,9vw,72px)) scale(1.08)}100%{transform:translateX(0) scale(1)}}
+@media(prefers-reduced-motion:reduce){.battle-unit.attacking,.enemy-enter{animation-duration:.01ms!important}}
