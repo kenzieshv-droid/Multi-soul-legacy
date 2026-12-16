@@ -1,6 +1,6 @@
 import './style.css';
 import { supabase } from './supabase.js';
-import { mountEmberPreview } from './ember-preview.js';
+import { mountEmberPreview, mountEmberIdleSprites } from './ember-preview.js';
 
 const app = document.querySelector('#app');
 const orientationGuard = document.createElement('div');
@@ -66,7 +66,7 @@ function showAccount(mode, note = '') {
 
 function isEmberLyn(character) { const name=String(character?.name || '').trim().toLowerCase(); return name==='ember lyn' || name==='ember-lyn' || name==='triple swordsman'; }
 function characterName(character) { return isEmberLyn(character) ? 'Ember Lyn' : String(character?.name || 'Unknown Hero'); }
-function avatarMarkup(character,index) { if (isEmberLyn(character)) return `<div class="unit-avatar ember-avatar tone-${index%6}"><img src="/assets/characters/ember_lyn_idle_spritesheet.png" alt="Ember Lyn" loading="lazy" onerror="this.hidden=true;this.nextElementSibling.hidden=false"><span class="avatar-fallback" hidden>✦</span></div>`; const symbols=['⚔','✦','☄','❖','♜','❄','♛','◈','✧']; return `<div class="unit-avatar tone-${index%6}"><span>${symbols[index%symbols.length]}</span></div>`; }
+function avatarMarkup(character,index) { if (isEmberLyn(character)) return `<div class="unit-avatar ember-avatar tone-${index%6}" data-ember-idle aria-label="Ember Lyn animated idle"></div>`; const symbols=['⚔','✦','☄','❖','♜','❄','♛','◈','✧']; return `<div class="unit-avatar tone-${index%6}"><span>${symbols[index%symbols.length]}</span></div>`; }
 function renderParty(characters) {
   const team=(characters||[]).slice(0,4);
   if(!team.length) return '<div class="empty-party">Starter summon untuk mendapatkan anggota tim.</div>';
@@ -78,7 +78,7 @@ function openPanel(title, body) {
   closePanel();
   const layer=document.createElement('div'); layer.className='modal-layer'; layer.id='gameModal';
   layer.innerHTML=`<section class="game-modal"><header><b>${esc(title)}</b><button class="pixel-btn close-modal" id="closeModal">✕</button></header><div class="modal-content">${body}</div></section>`;
-  document.body.append(layer); document.querySelector('#closeModal').onclick=closePanel;
+  document.body.append(layer); mountEmberIdleSprites(layer); document.querySelector('#closeModal').onclick=closePanel;
   layer.addEventListener('click',e=>{if(e.target===layer) closePanel();});
 }
 function closePanel(){document.querySelector('#gameModal')?.remove(); if(destroyEmberPreview){destroyEmberPreview();destroyEmberPreview=null;}}
@@ -121,11 +121,11 @@ async function loadGameData(nickname){
     gameState.profile=profile;gameState.progress=progress;gameState.characters=(owned||[]).filter(x=>x.game_characters).map(x=>({...x.game_characters,level:x.level}));
     gameState.wave=1;gameState.best=1;gameState.paused=false;
     updateHUD();startBattleLoop();
-    document.querySelector('#partyStrip').innerHTML=renderParty(gameState.characters);
+    document.querySelector('#partyStrip').innerHTML=renderParty(gameState.characters); mountEmberIdleSprites(document.querySelector('#partyStrip'));
     document.querySelector('#nicknameValue').textContent=profile.nickname||nickname;
     document.querySelector('#playerIdValue').textContent=profile.player_id||'—';document.querySelector('#rankValue').textContent=progress.player_rank||'Novice';document.querySelector('#chapterValue').textContent=num(progress.chapter);
     document.querySelector('#statsDetails').innerHTML=`<p>LEVEL ${num(progress.level)}</p><p>EXPERIENCE ${num(progress.exp)} EXP</p><p>CREATED ${date(profile.created_at)}</p><p>STAMINA ${num(progress.stamina)} / ${num(progress.max_stamina)}</p>`;
-    document.querySelector('#teamLine').innerHTML=gameState.characters.slice(0,4).map((c,i)=>`<div class="battle-unit hero-unit unit-${i} formation-slot-${i}" data-slot="${i}">${avatarMarkup(c,i)}<span class="unit-name">${esc(characterName(c))}</span><div class="unit-health"><i></i></div><small>LV ${num(c.level)}</small></div>`).join('')||'<div class="empty-party">SUMMON HEROES TO BUILD YOUR TEAM</div>';
+    document.querySelector('#teamLine').innerHTML=gameState.characters.slice(0,4).map((c,i)=>`<div class="battle-unit hero-unit unit-${i} formation-slot-${i}" data-slot="${i}">${avatarMarkup(c,i)}<span class="unit-name">${esc(characterName(c))}</span><div class="unit-health"><i></i></div><small>LV ${num(c.level)}</small></div>`).join('')||'<div class="empty-party">SUMMON HEROES TO BUILD YOUR TEAM</div>'; mountEmberIdleSprites(document.querySelector('#teamLine'));
     if(!profile.starter_claimed_at)toast('Welcome! Open SUMMON to claim your starter team.');
   }catch(error){console.error(error);const arena=document.querySelector('#arena');if(arena)arena.innerHTML=`<div class="load-error"><b>WORLD LINK ERROR</b><p>${esc(error.message)}</p><button class="pixel-btn gold" id="retryLoad">RETRY</button></div>`;document.querySelector('#retryLoad')?.addEventListener('click',()=>loadGameData(nickname));}
 }

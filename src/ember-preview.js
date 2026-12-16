@@ -113,3 +113,34 @@ export function mountEmberPreview(container) {
                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               };
                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               }
                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               
+
+// Small transparent Phaser renderer used by Ember Lyn cards and party slots.
+const emberIdleGames = new WeakMap();
+export function mountEmberIdleSprites(root = document) {
+  if (!root) return;
+  root.querySelectorAll('[data-ember-idle]').forEach(container => {
+    if (emberIdleGames.has(container)) return;
+    const game = new Phaser.Game({
+      type: Phaser.CANVAS, width: 128, height: 128, parent: container,
+      transparent: true, backgroundColor: 'rgba(0,0,0,0)',
+      render: { antialias: false, pixelArt: true, roundPixels: true },
+      scale: { mode: Phaser.Scale.FIT, autoCenter: Phaser.Scale.CENTER_BOTH },
+      scene: {
+        preload() {
+          this.load.spritesheet('ember-lyn-card', '/assets/characters/ember_lyn_idle_spritesheet.png', { frameWidth: 128, frameHeight: 128 });
+        },
+        create() {
+          this.anims.create({
+            key: 'ember-idle-card',
+            frames: this.anims.generateFrameNumbers('ember-lyn-card', { start: 0, end: 7 }),
+            frameRate: 7, repeat: -1
+          });
+          const sprite = this.add.sprite(64, 64, 'ember-lyn-card');
+          sprite.setOrigin(0.5, 0.5);
+          sprite.play('ember-idle-card');
+        }
+      }
+    });
+    emberIdleGames.set(container, game);
+  });
+}
